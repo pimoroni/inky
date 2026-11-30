@@ -1,3 +1,8 @@
+2.7.1
+-----
+
+* BugFix: Spectra 6 7.3" refresh no longer times out in a cold room, DRF wait raised from 32s to 40s
+
 2.7.0
 -----
 
