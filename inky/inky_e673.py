@@ -292,7 +292,7 @@ class Inky:
         self._send_command(EL673_BTST2, [0x6F, 0x1F, 0x17, 0x49])
 
         self._send_command(EL673_DRF, [0x00 if window is None else EL673_DRF_PARTIAL])
-        self._busy_wait(32.0)
+        self._busy_wait(40.0)
 
         self._send_command(EL673_POF, [0x00])
         self._busy_wait(0.3)
