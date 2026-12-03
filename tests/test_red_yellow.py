@@ -1,4 +1,4 @@
-"""Red/Yellow wHAT (JD79668) and pHAT (JD79661) border and partial refresh tests."""
+"""Red/Yellow wHAT (JD79668) and pHAT (JD79661) speed, border and partial refresh tests."""
 import importlib
 import time
 from unittest import mock
@@ -39,6 +39,24 @@ def window(first_row, last_row, first_column, last_column):
         first_column >> 8, first_column & 0xFF, last_column >> 8, last_column & 0xFF,
         first_row >> 8, first_row & 0xFF, last_row >> 8, last_row & 0xFF, 0x01,
     ]
+
+
+@pytest.mark.parametrize("module_name,prefix", DRIVERS)
+@pytest.mark.parametrize("speed", ["NORMAL", "MEDIUM", "FAST"])
+def test_speed_sets_pll(GPIO, spidev, module_name, prefix, speed):
+    module = importlib.import_module(f"inky.{module_name}")
+    _, display = make_inky(module_name, speed=getattr(module.Inky, speed))
+    display.show()
+
+    pll = commands(display, getattr(module, f"{prefix}_PLL"))
+    assert pll
+    assert all(call.args[-1] == [getattr(module.Inky, speed)] for call in pll)
+
+
+@pytest.mark.parametrize("module_name,prefix", DRIVERS)
+def test_invalid_speed(GPIO, spidev, module_name, prefix):
+    with pytest.raises(ValueError):
+        make_inky(module_name, speed=0x99)
 
 
 @pytest.mark.parametrize("module_name,prefix", DRIVERS)

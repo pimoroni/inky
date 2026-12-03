@@ -46,6 +46,7 @@ JD79668_BTST_P = 0x06
 JD79668_DSLP = 0x07
 JD79668_DTM = 0x10
 JD79668_DRF = 0x12
+JD79668_PLL = 0x30
 JD79668_CDI = 0x50
 JD79668_TCON = 0x60
 JD79668_TRES = 0x61
@@ -96,6 +97,11 @@ class Inky:
     YELLOW = 2
     RED = 3
 
+    # Refresh speeds, set via the PLL (0x30) frame rate
+    NORMAL = 0x08  # dynamic frame rate
+    MEDIUM = 0x05  # fixed 85Hz
+    FAST = 0x07    # fixed 120Hz
+
     WIDTH = 0
     HEIGHT = 0
 
@@ -111,7 +117,7 @@ class Inky:
         [81, 62, 10],
         [42, 13, 10]]
 
-    def __init__(self, resolution=None, colour="red/yellow", cs_pin=CS_PIN, dc_pin=DC_PIN, reset_pin=RESET_PIN, busy_pin=BUSY_PIN, h_flip=False, v_flip=False, spi_bus=None, i2c_bus=None, gpio=None):
+    def __init__(self, resolution=None, colour="red/yellow", cs_pin=CS_PIN, dc_pin=DC_PIN, reset_pin=RESET_PIN, busy_pin=BUSY_PIN, h_flip=False, v_flip=False, spi_bus=None, i2c_bus=None, gpio=None, speed=NORMAL):
         """Initialise an Inky Display.
 
         :param resolution: (width, height) in pixels, default: (800, 480)
@@ -122,6 +128,8 @@ class Inky:
         :param busy_pin: device busy/wait pin
         :param h_flip: enable horizontal display flip, default: False
         :param v_flip: enable vertical display flip, default: False
+        :param speed: refresh speed, one of NORMAL, MEDIUM or FAST, default: NORMAL
+                      faster speeds give a darker red
 
         """
         self._spi_bus = spi_bus
@@ -144,6 +152,9 @@ class Inky:
         if colour not in ("red/yellow"):
             raise ValueError(f"Colour {colour} is not supported!")
 
+        if speed not in (self.NORMAL, self.MEDIUM, self.FAST):
+            raise ValueError(f"Speed {speed} is not supported!")
+
         self.colour = colour
         self.lut = colour
 
@@ -159,6 +170,7 @@ class Inky:
             self.cs_channel = 0
         self.h_flip = h_flip
         self.v_flip = v_flip
+        self.speed = speed
 
         self._gpio = gpio
         self._gpio_setup = False
@@ -220,7 +232,7 @@ class Inky:
         self._send_command(0x4D, [0x78])
         self._send_command(JD79668_PSR, [0x0F, 0x29])
         self._send_command(JD79668_BTST_P, [0x0d, 0x12, 0x24, 0x25, 0x12, 0x29, 0x10])
-        self._send_command(0x30, [0x08])
+        self._send_command(JD79668_PLL, [self.speed])
         self._send_command(JD79668_CDI, [(self.border_colour << 5) | 0x17])
         self._send_command(JD79668_TRES, [X_ADDR_START_H, X_ADDR_START_L, Y_ADDR_START_H, Y_ADDR_START_L])
         self._send_command(0xae, [0xcf])
