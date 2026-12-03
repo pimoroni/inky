@@ -1,4 +1,5 @@
 """Inky e-Ink Display Driver."""
+import operator
 import time
 import warnings
 from typing import ClassVar
@@ -48,7 +49,12 @@ JD79668_DRF = 0x12
 JD79668_CDI = 0x50
 JD79668_TCON = 0x60
 JD79668_TRES = 0x61
+JD79668_PTLW = 0x83
 JD79668_PWS = 0xE3
+
+JD79668_PTLW_ENABLE = 0x01
+JD79668_PTLW_DISABLE = 0x00
+JD79668_CDI_BORDER_FLOAT = 0x97
 
 
 X_ADDR_START_H = 0x01
@@ -64,6 +70,22 @@ _RESOLUTION_4_2_INCH = (400, 300)
 _RESOLUTION = {
     _RESOLUTION_4_2_INCH: (_RESOLUTION_4_2_INCH[0], _RESOLUTION_4_2_INCH[1], 0, 0, 0, 0b01),
 }
+
+
+def _be16(value):
+    return [(value >> 8) & 0xFF, value & 0xFF]
+
+
+def _check_region(x, y, w, h, width, height):
+    x, y, w, h = (operator.index(v) for v in (x, y, w, h))
+    if w < 1 or h < 1 or x < 0 or y < 0 or x + w > width or y + h > height:
+        raise ValueError(f"Region {x},{y} {w}x{h} must be inside the {width}x{height} display!")
+    return x, y, w, h
+
+
+def _pack(px):
+    px = px.flatten()
+    return (((px[::4] & 0x03) << 6) | ((px[1::4] & 0x03) << 4) | ((px[2::4] & 0x03) << 2) | (px[3::4] & 0x03)).astype("uint8").tolist()
 
 
 class Inky:
@@ -140,6 +162,7 @@ class Inky:
 
         self._gpio = gpio
         self._gpio_setup = False
+        self.region = None
 
         self._luts = None
 
@@ -183,7 +206,7 @@ class Inky:
                 self._spi_bus = spidev.SpiDev()
 
             self._spi_bus.open(0, self.cs_channel)
-            self._spi_bus.max_speed_hz = 1000000
+            self._spi_bus.max_speed_hz = 10000000
 
             self._gpio_setup = True
 
@@ -192,11 +215,13 @@ class Inky:
         self._gpio.set_value(self.reset_pin, Value.ACTIVE)
         time.sleep(0.03)
 
+        self._busy_wait(0.3)
+
         self._send_command(0x4D, [0x78])
         self._send_command(JD79668_PSR, [0x0F, 0x29])
         self._send_command(JD79668_BTST_P, [0x0d, 0x12, 0x24, 0x25, 0x12, 0x29, 0x10])
         self._send_command(0x30, [0x08])
-        self._send_command(JD79668_CDI, [0x37])
+        self._send_command(JD79668_CDI, [(self.border_colour << 5) | 0x17])
         self._send_command(JD79668_TRES, [X_ADDR_START_H, X_ADDR_START_L, Y_ADDR_START_H, Y_ADDR_START_L])
         self._send_command(0xae, [0xcf])
         self._send_command(0xb0, [0x13])
@@ -220,13 +245,18 @@ class Inky:
                 warnings.warn(f"Busy Wait: Timed out after {timeout:0.2f}s", stacklevel=2)
                 return
 
-    def _update(self, buf):
+    def _update(self, buf, window=None):
         """Update display.
 
         Dispatches display update to correct driver.
 
         """
         self.setup()
+
+        if window is not None:
+            # leave the border floating so it doesn't refresh with the window
+            self._send_command(JD79668_CDI, [JD79668_CDI_BORDER_FLOAT])
+            self._send_command(JD79668_PTLW, window)
 
         self._send_command(JD79668_DTM, buf)
         self._send_command(JD79668_PON)
@@ -235,7 +265,55 @@ class Inky:
         self._busy_wait()
         self._send_command(JD79668_POF, [0x00])
         self._busy_wait()
+
+        if window is not None:
+            self._send_command(JD79668_PTLW, [0x00] * 8 + [JD79668_PTLW_DISABLE])
+
         self._send_command(JD79668_DSLP, [0xA5])
+
+    def _update_region(self, panel):
+        r0, r1, c0, c1 = self._region_bounds()
+
+        # window columns snap to 4
+        c0, c1 = c0 & ~3, c1 | 3
+
+        self._update(_pack(panel[r0:r1 + 1, c0:c1 + 1]), _be16(c0) + _be16(c1) + _be16(r0) + _be16(r1) + [JD79668_PTLW_ENABLE])
+
+    def _transform(self, buf):
+        if self.v_flip:
+            buf = numpy.fliplr(buf)
+
+        if self.h_flip:
+            buf = numpy.flipud(buf)
+
+        if self.rotation:
+            buf = numpy.rot90(buf, self.rotation // 90)
+
+        return buf
+
+    def _region_bounds(self):
+        x, y, w, h = self.region
+        mask = numpy.zeros(self.buf.shape, dtype=bool)
+        mask[y:y + h, x:x + w] = True
+        mask = self._transform(mask)
+        rows = numpy.flatnonzero(mask.any(axis=1))
+        cols = numpy.flatnonzero(mask.any(axis=0))
+        return int(rows[0]), int(rows[-1]), int(cols[0]), int(cols[-1])
+
+    def set_region(self, x, y, w, h):
+        """Set a region for partial refresh.
+
+        :param x: x position on display
+        :param y: y position on display
+        :param w: width of region
+        :param h: height of region
+
+        """
+        self.region = _check_region(x, y, w, h, self.width, self.height)
+
+    def reset_region(self):
+        """Clear the partial refresh region."""
+        self.region = None
 
     def set_pixel(self, x, y, v):
         """Set a single pixel.
@@ -255,22 +333,13 @@ class Inky:
         :param busy_wait: If True, wait for display update to finish before returning.
 
         """
-        region = self.buf
+        panel = self._transform(self.buf)
 
-        if self.v_flip:
-            region = numpy.fliplr(region)
+        if self.region is not None:
+            self._update_region(panel)
+            return
 
-        if self.h_flip:
-            region = numpy.flipud(region)
-
-        if self.rotation:
-            region = numpy.rot90(region, self.rotation // 90)
-
-        buf = region.flatten()
-
-        buf = ((buf[::4] & 0x03) << 6) | ((buf[1::4] & 0x03) << 4) | ((buf[2::4] & 0x03) << 2) | (buf[3::4] & 0x03)
-
-        self._update(buf.astype("uint8").tolist())
+        self._update(_pack(panel))
 
     def set_border(self, colour):
         """Set the border colour."""
@@ -345,7 +414,6 @@ class Inky:
 
         self._gpio.set_value(self.cs_pin, Value.INACTIVE)
         self._gpio.set_value(self.dc_pin, Value.INACTIVE)
-        time.sleep(0.3)
         self._spi_bus.xfer3([command])
 
         if data is not None:
