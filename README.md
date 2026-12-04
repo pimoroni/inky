@@ -205,6 +205,6 @@ Links to community projects and other resources that you might find helpful can 
 - [Spectra-Qualified Uncomplicated Inky Rendering Tools](https://github.com/fitoori/squirt) - one-shot Python scripts to display web content
 - [phpSimpleInkyImageServer](https://github.com/Indiana8000/phpSimpleInkyImageServer) - a simple python + php script to supply Inky with images
 - [Inky Star Map](https://github.com/Marcel-Jan/inkystarmap) - displays a map of the night sky generated with [starplot](https://starplot.dev/)
-- [Inky Photo Frame](https://github.com/mehdi7129/inky-photo-frame)
 - [Wall-E - an interactive picture frame powered by Google Gemini](https://github.com/lahirumaramba/wall-e)
 - [inky-image-display](https://github.com/stkr22/inky-image-display) - control one or more Inky displays using a single service, with image sync from Immich and optional Gemini image generation.
+- [Inky Studio](https://github.com/mehdi7129/inky-studio) - Send photos from an iPhone to an Inky e-paper frame on your local network
