@@ -23,5 +23,7 @@ inky_display.show()
 # Draw a red square, then refresh only that area
 draw.rectangle((100, 36, 149, 85), fill=inky_display.RED)
 inky_display.set_image(image)
+# The pHAT refreshes in 4-pixel steps from top to bottom, so this refreshes rows 34 to 85
 inky_display.set_region(100, 36, 50, 50)
+# Black outside the region slowly fades, so do a full refresh at least every 15 partials
 inky_display.show()
