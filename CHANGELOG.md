@@ -1,3 +1,13 @@
+2.8.0
+-----
+
+* New: Partial refresh for Red/Yellow wHAT and pHAT displays, set_region()/reset_region() limit show() to one area
+* New: Refresh speed option (NORMAL/MEDIUM/FAST) for Red/Yellow wHAT and pHAT displays
+* New: Red/Yellow wHAT and pHAT examples partial-refresh-4-colour.py
+* Enhancement: Faster show() on Red/Yellow wHAT and pHAT, no per-command delay and 10MHz SPI
+* BugFix: Red/Yellow wHAT and pHAT set_border() now sets the border colour
+* Note: On the Red/Yellow pHAT, black outside the region slowly fades with partial refresh, do a full refresh at least every 15 partials
+
 2.7.1
 -----
 
