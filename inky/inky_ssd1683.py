@@ -263,6 +263,8 @@ class Inky:
                 r = g = 255
             palette_image.putpalette([255, 255, 255, 0, 0, 0, r, g, b] + [0, 0, 0] * 252)
             image.load()
+            # Same for the palette, otherwise Pillow >= 13 raises "ValueError: empty palette"
+            palette_image.load()
             image = image.im.convert("P", True, palette_image.im)
 
         canvas = Image.new("P", (self.cols, self.rows))
