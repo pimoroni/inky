@@ -272,5 +272,7 @@ class InkyMockImpression(InkyMock):
             palette_image.putpalette(palette + [0, 0, 0] * 248)
             # Force source image data to be loaded for `.im` to work
             image.load()
+            # Same for the palette, otherwise Pillow >= 13 raises "ValueError: empty palette"
+            palette_image.load()
             image = image.im.convert("P", True, palette_image.im)
         self.buf = numpy.array(image, dtype=numpy.uint8).reshape((self.rows, self.cols))

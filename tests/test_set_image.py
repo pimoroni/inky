@@ -1,4 +1,6 @@
 """Set image tests for Inky."""
+import importlib
+
 import pytest
 
 
@@ -26,3 +28,33 @@ def test_inky_set_image(GPIO, spidev, smbus2, resolution):
     data[0] = 2
 
     assert phat.buf.flatten().tolist()[0:width] == data
+
+
+@pytest.mark.parametrize('driver, kwargs, set_image_kwargs', [
+    ('inky', {'colour': 'red'}, {}),
+    ('inky_ssd1608', {'colour': 'red'}, {}),
+    ('inky_ssd1683', {'colour': 'red'}, {}),
+    ('inky_uc8159', {}, {'saturation': 0.0}),
+    ('inky_ac073tc1a', {}, {'saturation': 0.0}),
+])
+def test_set_image_converts_rgb(GPIO, spidev, smbus2, driver, kwargs, set_image_kwargs):
+    """Test that an RGB image is converted to the display palette."""
+    from PIL import Image
+
+    display = importlib.import_module(f'inky.{driver}').Inky(**kwargs)
+    display.set_image(Image.new("RGB", display.resolution, (255, 0, 0)), **set_image_kwargs)
+
+    width, height = display.resolution
+    assert (display.buf == display.RED).sum() == width * height
+
+
+def test_mock_impression_set_image_converts_rgb(GPIO, spidev, smbus2, tkinter):
+    """Test that the simulator converts an RGB image to the display palette."""
+    from PIL import Image
+
+    from inky.mock import InkyMockImpression
+
+    display = InkyMockImpression()
+    display.set_image(Image.new("RGB", display.resolution, (255, 0, 0)), saturation=0.0)
+
+    assert (display.buf == display.RED).all()
